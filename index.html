@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>遠方來的黑皮 - 課文閱讀理解互動電子書</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 繁體中文清晰字體 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- 引入 html2pdf.js 供 PDF 匯出使用 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        paperBg: '#f5efe1',
+                        paperCard: '#fdfbf7',
+                        ink: '#3e2723',
+                        inkSoft: '#6d4c41',
+                        primary: '#2A7B76',
+                        primaryHover: '#20605C',
+                        accent: '#E07A38',
+                        accentHover: '#C56426',
+                        correct: '#2E7D32',
+                        correctBg: '#E8F5E9',
+                        wrong: '#C62828',
+                        wrongBg: '#FFEBEE',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 護眼米黃色紙張背景 */
+        body {
+            background-color: #f5efe1;
+            background-image: radial-gradient(#e0d4be 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: #3e2723;
+            touch-action: manipulation;
+        }
+
+        /* 電子書質感陰影與書脊效果 */
+        .book-shadow {
+            box-shadow: 0 20px 40px -10px rgba(62, 39, 35, 0.16),
+                        0 0 0 1px rgba(62, 39, 35, 0.06),
+                        inset 12px 0 20px -10px rgba(62, 39, 35, 0.08);
+        }
+
+        /* 淡入翻頁動畫 */
+        .page-enter {
+            animation: pageFadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes pageFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px) scale(0.99);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        /* 朗讀中脈衝動畫 */
+        .speaking-pulse {
+            animation: pulseGlow 1.5s infinite;
+        }
+
+        @keyframes pulseGlow {
+            0% { box-shadow: 0 0 0 0 rgba(224, 122, 56, 0.6); }
+            70% { box-shadow: 0 0 0 14px rgba(224, 122, 56, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(224, 122, 56, 0); }
+        }
+
+        /* 答錯輕微震動回饋 */
+        .shake {
+            animation: shakeAnim 0.4s ease-in-out;
+        }
+
+        @keyframes shakeAnim {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+
+        /* 答對彈跳回饋 */
+        .pop {
+            animation: popAnim 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popAnim {
+            0% { transform: scale(0.96); }
+            50% { transform: scale(1.03); }
+            100% { transform: scale(1); }
+        }
+
+        /* 列印 / 另存 PDF 專用樣式 (備用方案) */
+        @media print {
+            body {
+                background: #ffffff !important;
+                background-image: none !important;
+                padding: 0 !important;
+            }
+            main {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                min-height: auto !important;
+                background: #ffffff !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #page-cover, #page-quiz, #quiz-header, #toast-message {
+                display: none !important;
+            }
+            #page-result {
+                display: block !important;
+            }
+            .print-avoid-break {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-3 sm:p-6 md:p-8 font-sans antialiased">
+
+    <!-- 自訂訊息提示框 (取代 alert) -->
+    <div id="toast-message" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-ink text-white px-6 py-3 rounded-2xl shadow-xl text-base sm:text-lg font-bold flex items-center gap-2">
+        <span id="toast-icon">ℹ️</span>
+        <span id="toast-text">提示訊息</span>
+    </div>
+
+    <!-- 電子書主容器 -->
+    <main class="w-full max-w-3xl bg-paperCard rounded-3xl book-shadow border-2 border-[#e0d4be] overflow-hidden relative min-h-[640px] flex flex-col">
+
+        <!-- 頂部進度與學生資訊列 (答題時顯示) -->
+        <header id="quiz-header" class="hidden bg-[#efe6d5] px-5 py-4 border-b-2 border-[#e0d4be] flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="bg-primary text-white text-sm sm:text-base font-bold px-3.5 py-1.5 rounded-full shadow-sm">
+                    👤 <span id="header-student-name">學生</span>
+                </span>
+                <span id="header-page-indicator" class="text-base sm:text-lg font-bold text-ink">
+                    第 1 題 / 共 10 題
+                </span>
+            </div>
+            <!-- 圓點進度條 -->
+            <div id="progress-dots" class="flex items-center gap-1.5 flex-wrap" aria-label="作答進度"></div>
+        </header>
+
+        <!-- 主內容區 -->
+        <div class="flex-1 flex flex-col p-6 sm:p-8 md:p-10">
+
+            <!-- ==================== 第 0 頁：封面與學生選擇 ==================== -->
+            <section id="page-cover" class="flex-1 flex flex-col justify-between page-enter">
+                <div class="text-center space-y-3 mt-1">
+                    <div class="inline-flex items-center gap-2 bg-[#efe6d5] text-inkSoft px-4 py-1.5 rounded-full text-sm sm:text-base font-bold tracking-wide">
+                        📖 課文閱讀理解互動電子書
+                    </div>
+                    <h1 class="text-3xl sm:text-4xl md:text-5xl font-black text-ink leading-tight tracking-tight">
+                        遠方來的黑皮
+                    </h1>
+                    <p class="text-lg sm:text-xl text-inkSoft font-medium">
+                        根據課文內容回答問題（每題 10 分，共 100 分）
+                    </p>
+                </div>
+
+                <!-- 學生姓名選擇區 -->
+                <div class="my-6 bg-paperBg p-5 sm:p-6 rounded-2xl border-2 border-[#e0d4be]">
+                    <p class="text-xl sm:text-2xl font-bold text-ink mb-4 text-center">
+                        請問你是哪一位小朋友？
+                    </p>
+
+                    <div id="student-buttons" class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                        <button type="button" data-name="允臻" class="student-btn cursor-pointer py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            允臻
+                        </button>
+                        <button type="button" data-name="星宇" class="student-btn cursor-pointer py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            星宇
+                        </button>
+                        <button type="button" data-name="皓宇" class="student-btn cursor-pointer py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            皓宇
+                        </button>
+                        <button type="button" data-name="寶萱" class="student-btn cursor-pointer py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            寶萱
+                        </button>
+                        <button type="button" data-name="玄宇" class="student-btn cursor-pointer py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            玄宇
+                        </button>
+                        <button type="button" data-name="瑞成" class="student-btn cursor-pointer py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            瑞成
+                        </button>
+                        <button type="button" data-name="其他" class="student-btn cursor-pointer col-span-2 sm:col-span-2 py-4 px-2 rounded-2xl border-2 border-[#d4c5ab] bg-white text-ink text-xl sm:text-2xl font-bold hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-95 shadow-sm">
+                            其他
+                        </button>
+                    </div>
+
+                    <!-- 「其他」輸入框 -->
+                    <div id="other-name-container" class="hidden mt-5 pt-4 border-t border-[#e0d4be]">
+                        <label for="other-name-input" class="block text-lg font-bold text-ink mb-2">
+                            請輸入學生姓名：
+                        </label>
+                        <input
+                            type="text"
+                            id="other-name-input"
+                            placeholder="請輸入學生姓名"
+                            class="w-full px-4 py-3.5 text-xl font-bold text-ink bg-white border-2 border-primary rounded-xl focus:outline-none focus:ring-4 focus:ring-primary/20 placeholder:text-[#a39485] placeholder:font-normal"
+                        >
+                    </div>
+                </div>
+
+                <!-- 開始作答按鈕 -->
+                <div class="text-center pb-2">
+                    <button id="start-btn" type="button" class="cursor-pointer w-full sm:w-auto min-w-[260px] bg-primary hover:bg-primaryHover text-white text-2xl font-black py-4 px-8 rounded-2xl shadow-lg hover:shadow-xl transition-all active:scale-95 inline-flex items-center justify-center gap-3">
+                        <span>開始作答</span>
+                        <span>➡️</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ==================== 第 1~10 頁：互動答題區 ==================== -->
+            <section id="page-quiz" class="hidden flex-1 flex flex-col justify-between">
+                <div>
+                    <!-- 題號與「讀給我聽」按鈕 -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                        <span id="question-badge" class="bg-[#efe6d5] text-ink text-xl sm:text-2xl font-black px-4 py-2 rounded-xl border border-[#dfd2bc]">
+                            第 1 題
+                        </span>
+
+                        <button id="read-aloud-btn" type="button" class="cursor-pointer bg-accent hover:bg-accentHover text-white text-lg sm:text-xl font-bold py-3 px-6 rounded-2xl shadow-md transition-all active:scale-95 flex items-center gap-2.5">
+                            <span id="read-aloud-icon" class="text-2xl">🔊</span>
+                            <span id="read-aloud-text">讀給我聽</span>
+                        </button>
+                    </div>
+
+                    <!-- 題目文字卡片 -->
+                    <div class="bg-paperBg rounded-2xl p-5 sm:p-7 border-2 border-[#e0d4be] mb-6 shadow-inner">
+                        <h2 id="question-text" class="text-2xl sm:text-3xl font-bold text-ink leading-relaxed tracking-wide">
+                            <!-- 題目文字由 JS 動態填入 -->
+                        </h2>
+                    </div>
+
+                    <!-- 選項按鈕容器 -->
+                    <div id="options-container" class="space-y-4">
+                        <!-- 選項由 JS 動態生成 -->
+                    </div>
+                </div>
+
+                <!-- 回饋與下一題按鈕列 -->
+                <div class="mt-8 pt-5 border-t-2 border-[#efe6d5] flex flex-col sm:flex-row items-center justify-between gap-4 min-h-[84px]">
+                    <div id="feedback-box" class="w-full sm:w-auto flex-1 text-center sm:text-left text-xl sm:text-2xl font-black py-2 px-4 rounded-xl transition-all"></div>
+
+                    <button id="next-btn" type="button" disabled class="w-full sm:w-auto min-w-[220px] py-4 px-8 rounded-2xl text-xl sm:text-2xl font-black transition-all flex items-center justify-center gap-2 bg-[#d8d0c3] text-[#7d7265] cursor-not-allowed">
+                        <span id="next-btn-text">下一題</span>
+                        <span id="next-btn-icon">🔒</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ==================== 結果頁：作答歷程紀錄與匯出 ==================== -->
+            <section id="page-result" class="hidden flex-1 flex flex-col justify-between">
+                <div id="pdf-report-area" class="bg-paperCard">
+                    <div class="text-center mb-6">
+                        <div class="text-5xl mb-2 no-print">🎉</div>
+                        <h2 class="text-3xl sm:text-4xl font-black text-primary">
+                            遠方來的黑皮 — 閱讀理解作答紀錄
+                        </h2>
+                        <p class="text-lg sm:text-xl text-inkSoft font-medium mt-2">
+                            <span id="result-student-name" class="font-bold text-ink"></span> 表現得很棒喔！
+                        </p>
+                    </div>
+
+                    <!-- 摘要資訊卡片 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6 print-avoid-break">
+                        <div class="bg-paperBg p-4 rounded-2xl border-2 border-[#e0d4be] text-center">
+                            <div class="text-sm font-bold text-inkSoft">最終得分</div>
+                            <div class="text-3xl font-black text-primary mt-1">100 / 100 <span class="text-base font-bold">分</span></div>
+                        </div>
+                        <div class="bg-paperBg p-4 rounded-2xl border-2 border-[#e0d4be] text-center">
+                            <div class="text-sm font-bold text-inkSoft">一次就答對 / 有修正</div>
+                            <div class="text-2xl sm:text-3xl font-black text-correct mt-1">
+                                <span id="result-first-try-count">0</span> / <span id="result-corrected-count" class="text-accent">0</span> <span class="text-base font-bold text-inkSoft">題</span>
+                            </div>
+                        </div>
+                        <div class="bg-paperBg p-4 rounded-2xl border-2 border-[#e0d4be] text-center">
+                            <div class="text-sm font-bold text-inkSoft">完成時間</div>
+                            <div id="result-time" class="text-lg font-bold text-ink mt-2">-</div>
+                        </div>
+                    </div>
+
+                    <!-- 逐題歷程清單 -->
+                    <div class="bg-paperBg rounded-2xl p-4 sm:p-5 border-2 border-[#e0d4be] mb-6">
+                        <h3 class="text-xl font-black text-ink mb-4 flex items-center gap-2">
+                            <span>📝</span>
+                            <span>逐題作答修正歷程</span>
+                        </h3>
+                        <div id="history-list" class="space-y-3"></div>
+                    </div>
+                </div>
+
+                <!-- 匯出與重新開始按鈕 -->
+                <div class="no-print flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-4 border-t-2 border-[#efe6d5]">
+                    <button id="copy-report-btn" type="button" class="cursor-pointer w-full sm:w-auto flex-1 bg-primary hover:bg-primaryHover text-white text-base sm:text-lg font-bold py-3.5 px-4 rounded-2xl shadow-md transition-all active:scale-95">
+                        📋 複製紀錄文字
+                    </button>
+                    <button id="download-pdf-btn" type="button" class="cursor-pointer w-full sm:w-auto flex-1 bg-accent hover:bg-accentHover text-white text-base sm:text-lg font-bold py-3.5 px-4 rounded-2xl shadow-md transition-all active:scale-95">
+                        📄 下載 PDF 紀錄
+                    </button>
+                    <button id="print-pdf-btn" type="button" class="cursor-pointer w-full sm:w-auto flex-1 bg-[#6d4c41] hover:bg-[#543a31] text-white text-base sm:text-lg font-bold py-3.5 px-4 rounded-2xl shadow-md transition-all active:scale-95">
+                        🖨️ 列印 / 另存 PDF
+                    </button>
+                    <button id="restart-btn" type="button" class="cursor-pointer w-full sm:w-auto flex-1 bg-[#efe6d5] hover:bg-[#e2d6c1] text-ink text-base sm:text-lg font-bold py-3.5 px-4 rounded-2xl border-2 border-[#d4c5ab] transition-all active:scale-95">
+                        🔄 重新測驗
+                    </button>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. 完整 10 題題庫資料
+        // ==========================================
+        const quizData = [
+            {
+                id: 1,
+                question: "第一次飛到南方的黑皮，最先發現到南方的什麼東西很多？",
+                options: ["人", "鳥", "魚"],
+                answer: 3
+            },
+            {
+                id: 2,
+                question: "黑皮和同伴一起生活的時候，感覺怎麼樣？",
+                options: ["快樂", "緊張", "失望"],
+                answer: 1
+            },
+            {
+                id: 3,
+                question: "黑皮在什麼時候會回去故鄉？",
+                options: [
+                    "同伴肚子吃飽的時候",
+                    "自己身體洗乾淨的時候",
+                    "南方天氣變得更暖的時候"
+                ],
+                answer: 3
+            },
+            {
+                id: 4,
+                question: "下面哪個說法正確？",
+                options: [
+                    "黑皮的羽毛是黑色的。",
+                    "黑皮飛起來像美麗的舞者。",
+                    "黑皮戴著白色的面具。"
+                ],
+                answer: 2
+            },
+            {
+                id: 5,
+                question: "遠方來的黑皮一課中，黑皮和同伴們在河口找什麼吃，大家都可以吃得很飽？",
+                options: ["小蟲", "嫩葉", "魚兒", "水草。"],
+                answer: 3
+            },
+            {
+                id: 6,
+                question: "遠方來的黑皮一課中，黑皮和同伴們是從哪裡飛到溫暖的河口？",
+                options: ["悶熱的西方", "涼爽的東方", "炎熱的南方", "寒冷的北方。"],
+                answer: 4
+            },
+            {
+                id: 7,
+                question: "遠方來的黑皮一課中，描寫了黑皮和同伴的相處，我們可以學習到什麼？",
+                options: [
+                    "尋找食物的技巧",
+                    "紓解壓力的方法",
+                    "朋友間要互相幫忙",
+                    "天冷時要到南方避寒。"
+                ],
+                answer: 3
+            },
+            {
+                id: 8,
+                question: "遠方來的黑皮一課中，黑皮和同伴在什麼時候會再次飛回家鄉？",
+                options: [
+                    "天氣變得更暖時",
+                    "天氣變得更冷時",
+                    "食物變得更多時",
+                    "雨季來臨時。"
+                ],
+                answer: 1
+            },
+            {
+                id: 9,
+                question: "遠方來的黑皮一課中，黑皮和同伴怎麼吃魚？",
+                options: [
+                    "把嘴伸進水中找魚吃",
+                    "用翅膀把魚拍出水面",
+                    "同伴互相抓魚餵對方吃。"
+                ],
+                answer: 1
+            },
+            {
+                id: 10,
+                question: "遠方來的黑皮一課中，黑皮和同伴為什麼要飛到溫暖的河口？",
+                options: ["旅行", "學飛", "過冬", "返鄉。"],
+                answer: 3
+            }
+        ];
+
+        // ==========================================
+        // 2. 狀態管理
+        // ==========================================
+        const state = {
+            studentName: "",
+            selectedButtonName: "",
+            currentQuestionIndex: 0,
+            attempts: [],
+            isCurrentSolved: false,
+            completedAt: "",
+            isSpeaking: false
+        };
+
+        const synth = window.speechSynthesis || null;
+
+        // DOM 元素取得
+        const elQuizHeader = document.getElementById('quiz-header');
+        const elHeaderStudentName = document.getElementById('header-student-name');
+        const elHeaderPageIndicator = document.getElementById('header-page-indicator');
+        const elProgressDots = document.getElementById('progress-dots');
+
+        const elPageCover = document.getElementById('page-cover');
+        const elPageQuiz = document.getElementById('page-quiz');
+        const elPageResult = document.getElementById('page-result');
+
+        const elStudentButtons = document.querySelectorAll('.student-btn');
+        const elOtherNameContainer = document.getElementById('other-name-container');
+        const elOtherNameInput = document.getElementById('other-name-input');
+        const elStartBtn = document.getElementById('start-btn');
+
+        const elQuestionBadge = document.getElementById('question-badge');
+        const elQuestionText = document.getElementById('question-text');
+        const elOptionsContainer = document.getElementById('options-container');
+        const elReadAloudBtn = document.getElementById('read-aloud-btn');
+        const elReadAloudIcon = document.getElementById('read-aloud-icon');
+        const elReadAloudText = document.getElementById('read-aloud-text');
+        const elFeedbackBox = document.getElementById('feedback-box');
+        const elNextBtn = document.getElementById('next-btn');
+        const elNextBtnText = document.getElementById('next-btn-text');
+        const elNextBtnIcon = document.getElementById('next-btn-icon');
+
+        const elResultStudentName = document.getElementById('result-student-name');
+        const elResultFirstTryCount = document.getElementById('result-first-try-count');
+        const elResultCorrectedCount = document.getElementById('result-corrected-count');
+        const elResultTime = document.getElementById('result-time');
+        const elHistoryList = document.getElementById('history-list');
+
+        // ==========================================
+        // 3. Toast 提示與語音朗讀功能
+        // ==========================================
+        let toastTimer = null;
+        function showToast(text, icon = "ℹ️") {
+            const toast = document.getElementById('toast-message');
+            document.getElementById('toast-text').textContent = text;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        function stopSpeech() {
+            if (synth && synth.speaking) {
+                synth.cancel();
+            }
+            state.isSpeaking = false;
+            elReadAloudBtn.classList.remove('speaking-pulse', 'bg-wrong', 'hover:bg-red-700');
+            elReadAloudBtn.classList.add('bg-accent', 'hover:bg-accentHover');
+            elReadAloudIcon.textContent = "🔊";
+            elReadAloudText.textContent = "讀給我聽";
+        }
+
+        function speakText(text, isFullQuestion = false) {
+            if (!synth) {
+                showToast("此瀏覽器不支援語音朗讀功能", "⚠️");
+                return;
+            }
+
+            if (isFullQuestion && state.isSpeaking) {
+                stopSpeech();
+                return;
+            }
+
+            stopSpeech();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-TW';
+            utterance.rate = 0.85;
+            utterance.pitch = 1.0;
+
+            const voices = synth.getVoices();
+            const twVoice = voices.find(v => v.lang === 'zh-TW' || v.lang === 'zh_TW');
+            if (twVoice) {
+                utterance.voice = twVoice;
+            }
+
+            if (isFullQuestion) {
+                state.isSpeaking = true;
+                elReadAloudBtn.classList.remove('bg-accent', 'hover:bg-accentHover');
+                elReadAloudBtn.classList.add('speaking-pulse', 'bg-wrong', 'hover:bg-red-700');
+                elReadAloudIcon.textContent = "⏹️";
+                elReadAloudText.textContent = "停止朗讀";
+            }
+
+            utterance.onend = () => {
+                if (isFullQuestion) stopSpeech();
+            };
+            utterance.onerror = () => {
+                if (isFullQuestion) stopSpeech();
+            };
+
+            synth.speak(utterance);
+        }
+
+        function getFullQuestionSpeechText(q) {
+            const optionsSpeech = q.options.map((opt, idx) => `選項${idx + 1}，${opt}`).join('。');
+            return `第 ${q.id} 題，${q.question}。${optionsSpeech}。`;
+        }
+
+        // ==========================================
+        // 4. 學生姓名選擇事件（明確綁定）
+        // ==========================================
+        function resetStudentButtonStyles() {
+            elStudentButtons.forEach(btn => {
+                btn.classList.remove('border-primary', 'bg-primary', 'text-white', 'ring-4', 'ring-primary/25');
+                btn.classList.add('border-[#d4c5ab]', 'bg-white', 'text-ink');
+            });
+        }
+
+        elStudentButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const name = btn.getAttribute('data-name');
+                state.selectedButtonName = name;
+
+                resetStudentButtonStyles();
+                btn.classList.remove('border-[#d4c5ab]', 'bg-white', 'text-ink');
+                btn.classList.add('border-primary', 'bg-primary', 'text-white', 'ring-4', 'ring-primary/25');
+
+                if (name === '其他') {
+                    elOtherNameContainer.classList.remove('hidden');
+                    setTimeout(() => elOtherNameInput.focus(), 50);
+                } else {
+                    elOtherNameContainer.classList.add('hidden');
+                }
+            });
+        });
+
+        // 開始作答按鈕
+        elStartBtn.addEventListener('click', () => {
+            if (!state.selectedButtonName) {
+                showToast("請先點選你的名字喔！", "👆");
+                return;
+            }
+
+            if (state.selectedButtonName === '其他') {
+                const customName = elOtherNameInput.value.trim();
+                if (!customName) {
+                    showToast("請在格子裡輸入學生姓名！", "✏️");
+                    elOtherNameInput.focus();
+                    return;
+                }
+                state.studentName = customName;
+            } else {
+                state.studentName = state.selectedButtonName;
+            }
+
+            // 初始化作答紀錄
+            state.currentQuestionIndex = 0;
+            state.attempts = quizData.map(() => []);
+            state.isCurrentSolved = false;
+
+            elHeaderStudentName.textContent = state.studentName;
+            elPageCover.classList.add('hidden');
+            elPageResult.classList.add('hidden');
+            elQuizHeader.classList.remove('hidden');
+            elPageQuiz.classList.remove('hidden');
+
+            renderQuestion();
+        });
+
+        // ==========================================
+        // 5. 題目渲染與作答互動
+        // ==========================================
+        function renderProgressDots() {
+            elProgressDots.innerHTML = '';
+            quizData.forEach((_, idx) => {
+                const dot = document.createElement('div');
+                dot.className = 'w-3 h-3 rounded-full transition-all ';
+                if (idx < state.currentQuestionIndex) {
+                    dot.className += 'bg-correct';
+                } else if (idx === state.currentQuestionIndex) {
+                    dot.className += 'bg-accent scale-125 ring-2 ring-accent/30';
+                } else {
+                    dot.className += 'bg-[#d4c5ab]';
+                }
+                elProgressDots.appendChild(dot);
+            });
+        }
+
+        function renderQuestion() {
+            stopSpeech();
+            const q = quizData[state.currentQuestionIndex];
+            state.isCurrentSolved = false;
+
+            // 重新觸發淡入動畫
+            elPageQuiz.classList.remove('page-enter');
+            void elPageQuiz.offsetWidth;
+            elPageQuiz.classList.add('page-enter');
+
+            elHeaderPageIndicator.textContent = `第 ${q.id} 題 / 共 ${quizData.length} 題`;
+            renderProgressDots();
+
+            elQuestionBadge.textContent = `第 ${q.id} 題`;
+            elQuestionText.textContent = q.question;
+
+            elFeedbackBox.textContent = "";
+            elFeedbackBox.className = "w-full sm:w-auto flex-1 text-center sm:text-left text-xl sm:text-2xl font-black py-2 px-4 rounded-xl transition-all";
+
+            elNextBtn.disabled = true;
+            elNextBtn.className = "w-full sm:w-auto min-w-[220px] py-4 px-8 rounded-2xl text-xl sm:text-2xl font-black transition-all flex items-center justify-center gap-2 bg-[#d8d0c3] text-[#7d7265] cursor-not-allowed";
+            elNextBtnText.textContent = (state.currentQuestionIndex === quizData.length - 1) ? "查看作答紀錄" : "下一題";
+            elNextBtnIcon.textContent = "🔒";
+
+            elOptionsContainer.innerHTML = '';
+            q.options.forEach((optText, idx) => {
+                const optionNumber = idx + 1;
+
+                const row = document.createElement('div');
+                row.className = "flex items-stretch gap-2.5 sm:gap-3";
+
+                const btn = document.createElement('button');
+                btn.type = "button";
+                btn.className = "option-btn cursor-pointer flex-1 text-left p-4 sm:p-5 rounded-2xl border-2 border-[#d4c5ab] bg-white hover:border-primary hover:bg-[#f0f7f6] transition-all active:scale-[0.98] shadow-sm flex items-center gap-4";
+                btn.innerHTML = `
+                    <span class="option-num flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#efe6d5] text-ink font-black text-xl sm:text-2xl flex items-center justify-center">
+                        ${optionNumber}
+                    </span>
+                    <span class="text-xl sm:text-2xl font-bold text-ink leading-snug">
+                        ${optText}
+                    </span>
+                `;
+                btn.addEventListener('click', () => handleOptionClick(optionNumber, btn));
+
+                const speakOptBtn = document.createElement('button');
+                speakOptBtn.type = "button";
+                speakOptBtn.title = `朗讀選項 ${optionNumber}`;
+                speakOptBtn.setAttribute('aria-label', `朗讀選項 ${optionNumber}：${optText}`);
+                speakOptBtn.className = "cursor-pointer flex-shrink-0 w-14 sm:w-16 rounded-2xl border-2 border-[#e0d4be] bg-[#faf4e8] hover:bg-accent hover:text-white hover:border-accent text-accent text-2xl flex items-center justify-center transition-all active:scale-95 shadow-sm";
+                speakOptBtn.innerHTML = "🔈";
+                speakOptBtn.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    speakText(`選項${optionNumber}，${optText}`, false);
+                });
+
+                row.appendChild(btn);
+                row.appendChild(speakOptBtn);
+                elOptionsContainer.appendChild(row);
+            });
+        }
+
+        elReadAloudBtn.addEventListener('click', () => {
+            const q = quizData[state.currentQuestionIndex];
+            speakText(getFullQuestionSpeechText(q), true);
+        });
+
+        function handleOptionClick(selectedNumber, btnElement) {
+            if (state.isCurrentSolved) return;
+
+            const q = quizData[state.currentQuestionIndex];
+            state.attempts[state.currentQuestionIndex].push(selectedNumber);
+
+            if (selectedNumber === q.answer) {
+                state.isCurrentSolved = true;
+                stopSpeech();
+
+                btnElement.classList.remove('border-[#d4c5ab]', 'bg-white', 'hover:border-primary', 'hover:bg-[#f0f7f6]', 'border-wrong', 'bg-wrongBg');
+                btnElement.classList.add('border-correct', 'bg-correctBg', 'pop', 'ring-4', 'ring-correct/20');
+                const numBadge = btnElement.querySelector('.option-num');
+                numBadge.classList.remove('bg-[#efe6d5]', 'text-ink', 'bg-wrong', 'text-white');
+                numBadge.classList.add('bg-correct', 'text-white');
+                numBadge.textContent = "✓";
+
+                document.querySelectorAll('.option-btn').forEach(b => {
+                    b.disabled = true;
+                    b.classList.remove('cursor-pointer');
+                    b.classList.add('cursor-default');
+                    if (b !== btnElement) {
+                        b.classList.add('opacity-60');
+                    }
+                });
+
+                elFeedbackBox.textContent = "🎉 答對了！你好棒！";
+                elFeedbackBox.className = "w-full sm:w-auto flex-1 text-center sm:text-left text-xl sm:text-2xl font-black py-2.5 px-4 rounded-xl bg-correctBg text-correct pop";
+
+                elNextBtn.disabled = false;
+                elNextBtn.className = "cursor-pointer w-full sm:w-auto min-w-[220px] py-4 px-8 rounded-2xl text-xl sm:text-2xl font-black transition-all flex items-center justify-center gap-2 bg-primary hover:bg-primaryHover text-white shadow-lg hover:shadow-xl active:scale-95 pop";
+                elNextBtnIcon.textContent = "➡️";
+
+                speakText("答對了，你好棒！", false);
+            } else {
+                btnElement.classList.remove('border-[#d4c5ab]', 'bg-white', 'hover:border-primary', 'hover:bg-[#f0f7f6]', 'shake');
+                void btnElement.offsetWidth;
+                btnElement.classList.add('border-wrong', 'bg-wrongBg', 'shake');
+                const numBadge = btnElement.querySelector('.option-num');
+                numBadge.classList.remove('bg-[#efe6d5]', 'text-ink');
+                numBadge.classList.add('bg-wrong', 'text-white');
+
+                elFeedbackBox.textContent = "💡 再想想看喔！";
+                elFeedbackBox.className = "w-full sm:w-auto flex-1 text-center sm:text-left text-xl sm:text-2xl font-black py-2.5 px-4 rounded-xl bg-wrongBg text-wrong";
+
+                speakText("再想想看喔！", false);
+            }
+        }
+
+        elNextBtn.addEventListener('click', () => {
+            if (!state.isCurrentSolved) return;
+            stopSpeech();
+
+            if (state.currentQuestionIndex < quizData.length - 1) {
+                state.currentQuestionIndex++;
+                renderQuestion();
+            } else {
+                showResultPage();
+            }
+        });
+
+        // ==========================================
+        // 6. 作答歷程報告與匯出功能
+        // ==========================================
+        function formatAttemptDescription(questionNumber, attemptArr) {
+            const len = attemptArr.length;
+            if (len === 0) return `第 ${questionNumber} 題：尚未作答`;
+            if (len === 1) {
+                return `第 ${questionNumber} 題：一次就答對了！（選 ${attemptArr[0]}）`;
+            }
+            if (len === 2) {
+                return `第 ${questionNumber} 題：原本點 ${attemptArr[0]}，後來才修正為 ${attemptArr[1]}`;
+            }
+            const first = attemptArr[0];
+            const middle = attemptArr.slice(1, len - 1).map(n => `後來修正為 ${n}`).join('，');
+            const last = attemptArr[len - 1];
+            return `第 ${questionNumber} 題：原本點 ${first}，${middle}，最後才答對是選 ${last}`;
+        }
+
+        function getReportPlainText() {
+            let firstTryCount = 0;
+            const lines = [];
+            lines.push(`【課文閱讀理解：遠方來的黑皮】作答紀錄`);
+            lines.push(`學生姓名：${state.studentName}`);
+            lines.push(`完成時間：${state.completedAt}`);
+            lines.push(`--------------------------------`);
+
+            quizData.forEach((q, idx) => {
+                const arr = state.attempts[idx];
+                if (arr.length === 1) firstTryCount++;
+                const desc = formatAttemptDescription(q.id, arr);
+                const trail = arr.join(' → ');
+                lines.push(`${desc}（軌跡：${trail}）`);
+            });
+
+            lines.push(`--------------------------------`);
+            lines.push(`一次答對題數：${firstTryCount} / ${quizData.length} 題`);
+            lines.push(`最終成績：100 / 100 分`);
+            return lines.join('\n');
+        }
+
+        function showResultPage() {
+            const now = new Date();
+            state.completedAt = now.toLocaleString('zh-TW', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            });
+
+            elQuizHeader.classList.add('hidden');
+            elPageQuiz.classList.add('hidden');
+            elPageResult.classList.remove('hidden');
+            elPageResult.classList.add('page-enter');
+
+            elResultStudentName.textContent = state.studentName;
+            elResultTime.textContent = state.completedAt;
+
+            let firstTryCount = 0;
+            let correctedCount = 0;
+            elHistoryList.innerHTML = '';
+
+            quizData.forEach((q, idx) => {
+                const arr = state.attempts[idx];
+                const isFirstTry = arr.length === 1;
+                if (isFirstTry) {
+                    firstTryCount++;
+                } else {
+                    correctedCount++;
+                }
+
+                const desc = formatAttemptDescription(q.id, arr);
+                const trailHtml = arr.map((num, i) => {
+                    const isLast = (i === arr.length - 1);
+                    const badgeClass = isLast
+                        ? 'bg-correct text-white'
+                        : 'bg-[#fbe9e7] text-wrong border border-wrong/30';
+                    return `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-sm font-black ${badgeClass}">${num}</span>`;
+                }).join('<span class="text-[#a39485] font-bold mx-1">→</span>');
+
+                const card = document.createElement('div');
+                card.className = `print-avoid-break p-4 rounded-xl border-l-4 ${isFirstTry ? 'bg-correctBg/60 border-correct' : 'bg-[#fffaf0] border-accent'} border-t border-r border-b border-[#e6dfd3]`;
+                card.innerHTML = `
+                    <div class="text-sm text-inkSoft font-medium mb-1">題目：${q.question}</div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="text-lg font-bold text-ink">${desc}</div>
+                        <div class="flex items-center flex-wrap gap-1 bg-white px-3 py-1.5 rounded-lg border border-[#e0d4be] self-start sm:self-center">
+                            <span class="text-xs font-bold text-inkSoft mr-1">軌跡：</span>
+                            ${trailHtml}
+                        </div>
+                    </div>
+                `;
+                elHistoryList.appendChild(card);
+            });
+
+            elResultFirstTryCount.textContent = firstTryCount;
+            elResultCorrectedCount.textContent = correctedCount;
+        }
+
+        // 複製紀錄文字
+        document.getElementById('copy-report-btn').addEventListener('click', () => {
+            const text = getReportPlainText();
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            tempInput.style.position = 'fixed';
+            tempInput.style.opacity = '0';
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showToast("作答紀錄已成功複製！", "✅");
+                } else {
+                    showToast("複製失敗，請手動選取或改用下載 PDF", "⚠️");
+                }
+            } catch (err) {
+                showToast("複製失敗，請改用下載 PDF 功能", "⚠️");
+            }
+            document.body.removeChild(tempInput);
+        });
+
+        // 生成並下載白底 A4 PDF 紀錄檔（徹底修復空白頁與截斷問題）
+        document.getElementById('download-pdf-btn').addEventListener('click', () => {
+            if (typeof html2pdf === 'undefined') {
+                showToast("PDF 元件載入失敗，將改用系統列印另存 PDF", "⚠️");
+                setTimeout(() => window.print(), 600);
+                return;
+            }
+
+            showToast("正在產生 PDF 紀錄檔，請稍候...", "📄");
+
+            // 1. 記錄目前捲動位置並捲動到最頂端，避免 html2canvas 計算偏移
+            const prevScrollX = window.scrollX || window.pageXOffset || 0;
+            const prevScrollY = window.scrollY || window.pageYOffset || 0;
+            window.scrollTo(0, 0);
+
+            const firstTryCount = state.attempts.filter(arr => arr.length === 1).length;
+            const correctedCount = quizData.length - firstTryCount;
+
+            // 2. 動態建立乾淨的白底列印專用容器，直接附加在 document.body 最上方
+            const exportEl = document.createElement('div');
+            exportEl.id = 'pdf-export-temp-container';
+            exportEl.style.fontFamily = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+            exportEl.style.width = '720px';
+            exportEl.style.background = '#ffffff';
+            exportEl.style.color = '#333333';
+            exportEl.style.margin = '0';
+            exportEl.style.padding = '24px';
+            exportEl.style.boxSizing = 'border-box';
+            exportEl.style.position = 'relative';
+            exportEl.style.zIndex = '99999';
+
+            const rowsHtml = quizData.map((q, idx) => {
+                const arr = state.attempts[idx];
+                const isFirstTry = arr.length === 1;
+                const desc = formatAttemptDescription(q.id, arr);
+                const borderColor = isFirstTry ? '#2E7D32' : '#E07A38';
+                const bgColor = isFirstTry ? '#f1f8f2' : '#fffaf0';
+                const trailBadges = arr.map((num, i) => {
+                    const isLast = (i === arr.length - 1);
+                    const bBg = isLast ? '#2E7D32' : '#fbe9e7';
+                    const bColor = isLast ? '#ffffff' : '#C62828';
+                    return `<span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:9999px;font-size:12px;font-weight:700;background:${bBg};color:${bColor};margin:0 2px;">${num}</span>`;
+                }).join('<span style="color:#8d7f73;font-size:12px;margin:0 2px;">→</span>');
+
+                return `
+                    <div style="page-break-inside:avoid;break-inside:avoid;background:${bgColor};border-left:4px solid ${borderColor};border-radius:8px;padding:10px 14px;margin-bottom:10px;border-top:1px solid #e6dfd3;border-right:1px solid #e6dfd3;border-bottom:1px solid #e6dfd3;box-sizing:border-box;">
+                        <div style="font-size:12px;color:#6d4c41;margin-bottom:4px;">題目：${q.question}</div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                            <div style="font-size:14px;font-weight:700;color:#2d2420;">${desc}</div>
+                            <div style="white-space:nowrap;background:#ffffff;border:1px solid #dfd5c5;border-radius:6px;padding:3px 8px;">
+                                <span style="font-size:11px;font-weight:700;color:#6d4c41;margin-right:4px;">軌跡：</span>${trailBadges}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            exportEl.innerHTML = `
+                <div style="text-align:center;border-bottom:2px solid #2A7B76;padding-bottom:14px;margin-bottom:16px;page-break-inside:avoid;break-inside:avoid;">
+                    <h1 style="font-size:22px;font-weight:900;color:#2A7B76;margin:0 0 6px 0;">遠方來的黑皮 — 閱讀理解作答紀錄</h1>
+                    <p style="font-size:13px;color:#6d4c41;margin:0;">根據課文內容回答問題（每題 10 分，共 100 分）</p>
+                </div>
+                <table style="width:100%;border-collapse:collapse;margin-bottom:16px;page-break-inside:avoid;break-inside:avoid;">
+                    <tr>
+                        <td style="width:25%;padding:10px;border:1px solid #dfd5c5;background:#faf7f0;text-align:center;">
+                            <div style="font-size:11px;color:#6d4c41;font-weight:700;">學生姓名</div>
+                            <div style="font-size:18px;font-weight:900;color:#2d2420;margin-top:2px;">${state.studentName}</div>
+                        </td>
+                        <td style="width:25%;padding:10px;border:1px solid #dfd5c5;background:#faf7f0;text-align:center;">
+                            <div style="font-size:11px;color:#6d4c41;font-weight:700;">最終得分</div>
+                            <div style="font-size:18px;font-weight:900;color:#2A7B76;margin-top:2px;">100 / 100 分</div>
+                        </td>
+                        <td style="width:25%;padding:10px;border:1px solid #dfd5c5;background:#faf7f0;text-align:center;">
+                            <div style="font-size:11px;color:#6d4c41;font-weight:700;">一次答對 / 有修正</div>
+                            <div style="font-size:16px;font-weight:900;color:#2E7D32;margin-top:4px;">${firstTryCount} 題 / <span style="color:#E07A38;">${correctedCount} 題</span></div>
+                        </td>
+                        <td style="width:25%;padding:10px;border:1px solid #dfd5c5;background:#faf7f0;text-align:center;">
+                            <div style="font-size:11px;color:#6d4c41;font-weight:700;">完成時間</div>
+                            <div style="font-size:12px;font-weight:700;color:#2d2420;margin-top:6px;">${state.completedAt}</div>
+                        </td>
+                    </tr>
+                </table>
+                <div style="font-size:15px;font-weight:900;color:#2d2420;margin-bottom:10px;">逐題作答修正歷程</div>
+                ${rowsHtml}
+            `;
+
+            // 暫時隱藏原本的主畫面並將專用容器放在 body 最上方，徹底排除 flex 置中對座標的影響
+            const mainEl = document.querySelector('main');
+            const prevBodyClass = document.body.className;
+            if (mainEl) mainEl.style.display = 'none';
+            document.body.className = 'font-sans antialiased bg-white';
+            document.body.style.display = 'block';
+            document.body.style.margin = '0';
+            document.body.style.padding = '0';
+            document.body.insertBefore(exportEl, document.body.firstChild);
+
+            const cleanup = () => {
+                if (exportEl.parentNode) {
+                    exportEl.parentNode.removeChild(exportEl);
+                }
+                document.body.className = prevBodyClass;
+                document.body.style.display = '';
+                document.body.style.margin = '';
+                document.body.style.padding = '';
+                if (mainEl) mainEl.style.display = '';
+                window.scrollTo(prevScrollX, prevScrollY);
+            };
+
+            const opt = {
+                margin: [10, 10, 10, 10],
+                filename: `遠方來的黑皮_作答紀錄_${state.studentName}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: {
+                    scale: 2,
+                    useCORS: true,
+                    scrollX: 0,
+                    scrollY: 0,
+                    x: 0,
+                    y: 0,
+                    windowWidth: 794,
+                    backgroundColor: '#ffffff'
+                },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            };
+
+            html2pdf().set(opt).from(exportEl).save()
+                .then(() => {
+                    cleanup();
+                    showToast("PDF 紀錄檔已開始下載！", "✅");
+                })
+                .catch(() => {
+                    cleanup();
+                    showToast("產生 PDF 失敗，請改用「列印 / 另存 PDF」", "⚠️");
+                });
+        });
+
+        // 備用方案：觸發瀏覽器原生列印 / 另存 PDF
+        document.getElementById('print-pdf-btn').addEventListener('click', () => {
+            window.print();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            stopSpeech();
+            state.studentName = "";
+            state.selectedButtonName = "";
+            state.currentQuestionIndex = 0;
+            state.attempts = [];
+            state.isCurrentSolved = false;
+
+            resetStudentButtonStyles();
+            elOtherNameContainer.classList.add('hidden');
+            elOtherNameInput.value = "";
+
+            elPageResult.classList.add('hidden');
+            elQuizHeader.classList.add('hidden');
+            elPageCover.classList.remove('hidden');
+            elPageCover.classList.add('page-enter');
+        });
+    </script>
+</body>
+</html>
