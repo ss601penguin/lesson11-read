@@ -433,6 +433,54 @@
         };
 
         const synth = window.speechSynthesis || null;
+        let cachedVoices = [];
+
+        function loadVoices() {
+            if (!synth) return;
+            cachedVoices = synth.getVoices() || [];
+        }
+
+        if (synth) {
+            loadVoices();
+            if (typeof synth.onvoiceschanged !== 'undefined') {
+                synth.onvoiceschanged = loadVoices;
+            }
+        }
+
+        /**
+         * 智慧挑選最適合的台灣繁體中文語音
+         * 解決 iPad / iOS Safari 預設選到扁平機械音的問題
+         */
+        function getBestChineseVoice() {
+            const voices = (cachedVoices && cachedVoices.length > 0)
+                ? cachedVoices
+                : (synth ? synth.getVoices() : []);
+
+            if (!voices || voices.length === 0) return null;
+
+            // 1. 優先篩選台灣繁體中文語音
+            const twVoices = voices.filter(v => {
+                const lang = (v.lang || '').toLowerCase();
+                return lang === 'zh-tw' || lang === 'zh_tw' || lang.includes('zh-hant');
+            });
+
+            const pool = twVoices.length > 0
+                ? twVoices
+                : voices.filter(v => (v.lang || '').toLowerCase().startsWith('zh'));
+
+            if (pool.length === 0) return null;
+
+            // 2. 優先挑選 Apple 高品質語音（Meijia / 美佳、Enhanced、Premium、Siri）或 Google 國語
+            const preferredKeywords = ['enhanced', 'premium', 'siri', 'meijia', '美佳', 'google'];
+            for (const kw of preferredKeywords) {
+                const match = pool.find(v => (v.name || '').toLowerCase().includes(kw) && !(v.name || '').toLowerCase().includes('compact'));
+                if (match) return match;
+            }
+
+            // 3. 退而求其次：避開明顯標示 Compact 的壓縮機械音
+            const nonCompact = pool.find(v => !(v.name || '').toLowerCase().includes('compact'));
+            return nonCompact || pool[0];
+        }
 
         // DOM 元素取得
         const elQuizHeader = document.getElementById('quiz-header');
@@ -507,13 +555,12 @@
 
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'zh-TW';
-            utterance.rate = 0.85;
+            utterance.rate = 0.95; // 在 iPad 上 0.95 比 0.85 更自然、不扁平
             utterance.pitch = 1.0;
 
-            const voices = synth.getVoices();
-            const twVoice = voices.find(v => v.lang === 'zh-TW' || v.lang === 'zh_TW');
-            if (twVoice) {
-                utterance.voice = twVoice;
+            const bestVoice = getBestChineseVoice();
+            if (bestVoice) {
+                utterance.voice = bestVoice;
             }
 
             if (isFullQuestion) {
